@@ -12,14 +12,16 @@ module.exports = async (req, res) => {
   try {
     const db = getDb();
 
-    const hidden = new Set();
+    const excluded = new Set();
     const hiddenSnap = await db.collection('users').where('hidden', '==', true).get();
-    hiddenSnap.forEach((doc) => hidden.add(doc.id));
+    hiddenSnap.forEach((doc) => excluded.add(doc.id));
+    const bannedSnap = await db.collection('users').where('banned', '==', true).get();
+    bannedSnap.forEach((doc) => excluded.add(doc.id));
 
     const snapshot = await db.collection('leaderboard').get();
     const list = [];
     snapshot.forEach((doc) => {
-      if (hidden.has(doc.id)) return;
+      if (excluded.has(doc.id)) return;
       const data = doc.data();
       list.push({
         nick: data.nick || 'Игрок',

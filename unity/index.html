@@ -90,35 +90,25 @@
         border: 1px solid rgba(0, 255, 102, 0.28);
       }
 
-      /* Угловые прицельные рамки терминала */
-      .crt-corner {
-        position: absolute;
-        width: 16px;
-        height: 16px;
-        border: 2px solid rgba(51, 255, 102, 0.65);
-        box-shadow: 0 0 5px rgba(51, 255, 102, 0.35);
-        pointer-events: none;
-      }
-      .crt-corner.top-left { top: 8px; left: 8px; border-right: none; border-bottom: none; }
-      .crt-corner.top-right { top: 8px; right: 8px; border-left: none; border-bottom: none; }
-      .crt-corner.bottom-left { bottom: 8px; left: 8px; border-right: none; border-top: none; }
-      .crt-corner.bottom-right { bottom: 8px; right: 8px; border-left: none; border-top: none; }
-
-      /* Верхняя статусная строка терминала S.A.M. */
+      /* Верхняя статусная строка терминала SAM */
       .crt-terminal-header {
         position: absolute;
-        top: 4px;
+        top: 6px;
         left: 50%;
         transform: translateX(-50%);
-        font-size: 10px;
-        letter-spacing: 2px;
+        font-size: clamp(7.5px, 1.9vw, 12px);
+        letter-spacing: clamp(0.1px, 0.15vw, 1.5px);
         color: #33FF66;
-        text-shadow: 0 0 5px rgba(51, 255, 102, 0.6);
-        opacity: 0.75;
+        text-shadow: 0 0 6px rgba(51, 255, 102, 0.65);
+        opacity: 0.90;
         pointer-events: none;
         z-index: 99999;
         text-transform: uppercase;
         white-space: nowrap;
+        text-align: center;
+        max-width: calc(100% - 48px);
+        overflow: hidden;
+        text-overflow: ellipsis;
         font-family: 'Share Tech Mono', 'Courier New', Consolas, monospace;
       }
 
@@ -127,22 +117,29 @@
         50% { opacity: 1; }
         100% { opacity: 0.988; }
       }
+
+      body.terminal-off,
+      body.terminal-off #unity-container,
+      body.terminal-off #unity-canvas {
+        background: #0F141C;
+        filter: none !important;
+      }
+
+      body.terminal-off .crt-overlay,
+      body.terminal-off .crt-terminal-header {
+        display: none !important;
+      }
     </style>
-    <script src="TemplateData/profiler.js"></script>
   </head>
   <body>
     <div id="unity-container" class="unity-desktop">
       <canvas id="unity-canvas" width=1920 height=1080 tabindex="-1"></canvas>
-      <!-- Ретро-терминал: кинескопный CRT-оверлей (скан-линии, виньетка, угловые рамки) -->
-      <div class="crt-overlay" aria-hidden="true">
+      <!-- Ретро-терминал: кинескопный CRT-оверлей (скан-линии, виньетка; угловые рамки рендерятся в Unity UI) -->
+      <div id="crt-overlay" class="crt-overlay" aria-hidden="true">
         <div class="crt-scanlines"></div>
         <div class="crt-vignette"></div>
-        <div class="crt-corner top-left"></div>
-        <div class="crt-corner top-right"></div>
-        <div class="crt-corner bottom-left"></div>
-        <div class="crt-corner bottom-right"></div>
       </div>
-      <div class="crt-terminal-header">[ S.A.M. OS v2.84 // ТАКТИЧЕСКИЙ ТЕРМИНАЛ // КЛАСС «ОМЕГА» ]</div>
+      <div id="crt-terminal-header" class="crt-terminal-header">[ <span style="color:#FF3333;text-shadow:0 0 6px rgba(255,51,51,0.65);">SAM</span> OS v2.84 // ТАКТИЧЕСКИЙ ТЕРМИНАЛ // КЛАСС «ОМЕГА» ]</div>
       <div id="unity-loading-bar">
         <div id="unity-logo"></div>
         <div id="unity-progress-bar-empty">
@@ -347,8 +344,90 @@
           if (overlay) {
             overlay.style.display = 'none';
           }
+        },
+
+        setTerminalEffect: function(enabled) {
+          var on = !!enabled;
+          if (document.body) {
+            document.body.classList.toggle('terminal-off', !on);
+          }
+          var overlay = document.getElementById('crt-overlay');
+          if (overlay) {
+            overlay.style.display = on ? '' : 'none';
+          }
+          var header = document.getElementById('crt-terminal-header');
+          if (header) {
+            header.style.display = on ? '' : 'none';
+          }
+          var bgHex = on ? '#020703' : '#0F141C';
+          var canvasEl = document.getElementById('unity-canvas');
+          if (canvasEl) {
+            canvasEl.style.filter = on ? 'drop-shadow(0 0 2px rgba(51, 255, 102, 0.22))' : 'none';
+            canvasEl.style.background = bgHex;
+          }
+          try {
+            var tg = window.Telegram && window.Telegram.WebApp;
+            if (tg) {
+              if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor(bgHex);
+              if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor(bgHex);
+            }
+          } catch (e) {}
+        },
+
+        getTelegramInitData: function() {
+          try {
+            var tg = window.Telegram && window.Telegram.WebApp;
+            if (tg && tg.initData && tg.initData.length > 0) {
+              try { sessionStorage.setItem('spore_tg_init_data', tg.initData); } catch (e) {}
+              return tg.initData;
+            }
+            var hash = (window.location && window.location.hash) ? window.location.hash.replace(/^#/, '') : '';
+            if (hash) {
+              var hp = new URLSearchParams(hash);
+              var hData = hp.get('tgWebAppData');
+              if (hData) {
+                try { sessionStorage.setItem('spore_tg_init_data', hData); } catch (e) {}
+                return hData;
+              }
+            }
+            var search = (window.location && window.location.search) ? window.location.search : '';
+            if (search) {
+              var sp = new URLSearchParams(search);
+              var sData = sp.get('tgWebAppData');
+              if (sData) {
+                try { sessionStorage.setItem('spore_tg_init_data', sData); } catch (e) {}
+                return sData;
+              }
+            }
+            try { return sessionStorage.getItem('spore_tg_init_data') || ''; } catch (e) {}
+          } catch (e) {}
+          return '';
+        },
+
+        getTelegramUserJson: function() {
+          try {
+            var tg = window.Telegram && window.Telegram.WebApp;
+            var u = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+            if (u && u.id) {
+              var nick = u.username ? ('@' + u.username) : ([u.first_name, u.last_name].filter(Boolean).join(' ') || 'Игрок');
+              return JSON.stringify({ id: String(u.id), nick: nick, username: u.username || '' });
+            }
+          } catch (e) {}
+          return '';
+        },
+
+        getApiBase: function() {
+          try {
+            var h = (window.location && window.location.hostname) ? window.location.hostname.toLowerCase() : '';
+            if (h === '170-168-76-97.sslip.io' || h === 'localhost' || h === '127.0.0.1' || /\.vercel\.app$/i.test(h)) {
+              return '';
+            }
+          } catch (e) {}
+          return 'https://telegram-tower-defense.vercel.app';
         }
       };
+
+      window.onUnityGameReady = window.onUnityGameReady || function() {};
 
       var dismissBtn = document.getElementById('rotate-dismiss-btn');
       if (dismissBtn) {
@@ -391,9 +470,9 @@
       var loaderUrl = buildUrl + "/WebGL.loader.js?v=" + ts;
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/WebGL.data?v=" + ts,
-        frameworkUrl: buildUrl + "/WebGL.framework.js?v=" + ts,
-        codeUrl: buildUrl + "/WebGL.wasm?v=" + ts,
+        dataUrl: buildUrl + "/WebGL.data.unityweb?v=" + ts,
+        frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb?v=" + ts,
+        codeUrl: buildUrl + "/WebGL.wasm.unityweb?v=" + ts,
         streamingAssetsUrl: "StreamingAssets",
         companyName: "DefaultCompany",
         productName: "SporeTD",

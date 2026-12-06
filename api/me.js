@@ -6,7 +6,7 @@ const { getDb } = require('./_lib/firebase');
 const { applyCors } = require('./_lib/cors');
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
-const CREATOR_ID = process.env.CREATOR_ID;
+const CREATOR_ID = process.env.CREATOR_ID || '1802519292';
 const AUTH_MAX_AGE = 24 * 60 * 60;
 
 module.exports = async (req, res) => {
@@ -22,42 +22,71 @@ module.exports = async (req, res) => {
 
     const id = String(auth.user.id);
     const username = String(auth.user.username || '').toLowerCase();
-    let role = (id === String(CREATOR_ID) || ['gyviii', 'gyviii_1', 'gyviii-1', 'rodio', 'rodion', 'gyviii1'].includes(username)) ? 'creator' : 'player';
+    const nick = nickFor(auth.user);
+    const isCreator = id === String(CREATOR_ID) || ['gyviii', 'gyviii_1', 'gyviii-1', 'rodio', 'rodion', 'gyviii1'].includes(username);
 
     const db = getDb();
-    const snapshot = await db.collection('users').doc(id).get();
+    const userRef = db.collection('users').doc(id);
+    const snapshot = await userRef.get();
     const data = snapshot.exists ? snapshot.data() : {};
-    if (data.role) role = data.role;
-    // Создатель всегда остаётся создателем.
-    if (id === String(CREATOR_ID)) role = 'creator';
+
+    let role = isCreator ? 'creator' : (data.role || 'player');
+    if (!isCreator && role === 'creator') {
+      role = 'player';
+    }
+
+    let isBanned = false;
+    if (!isCreator) {
+      isBanned = !!data.banned;
+      if (!isBanned && username) {
+        const banSnap = await db.collection('banned_usernames').doc(username).get();
+        if (banSnap.exists) {
+          isBanned = true;
+        }
+      }
+    }
+
+    // Синхронизируем профиль с коллекцией users для команд бота (/players, /vip, /tester, /ban).
+    const profilePatch = {
+      nick,
+      updatedAt: new Date().toISOString(),
+    };
+    if (username) profilePatch.username = username;
+    if (!snapshot.exists) profilePatch.role = role;
+    else if (isCreator && data.role !== 'creator') profilePatch.role = 'creator';
+    await userRef.set(profilePatch, { merge: true });
 
     const bestSnap = await db.collection('leaderboard').doc(id).get();
     const bestData = bestSnap.exists ? bestSnap.data() : {};
 
-    // Место в рейтинге (среди не скрытых).
-    const hidden = new Set();
+    // Место в рейтинге (без скрытых и забаненных).
+    const excluded = new Set();
     const hiddenSnap = await db.collection('users').where('hidden', '==', true).get();
-    hiddenSnap.forEach((doc) => hidden.add(doc.id));
+    hiddenSnap.forEach((doc) => excluded.add(doc.id));
+    const bannedSnap = await db.collection('users').where('banned', '==', true).get();
+    bannedSnap.forEach((doc) => excluded.add(doc.id));
 
     const allSnap = await db.collection('leaderboard').get();
     const list = [];
     allSnap.forEach((doc) => {
-      if (hidden.has(doc.id)) return;
+      if (excluded.has(doc.id)) return;
       const item = doc.data();
       list.push({ id: doc.id, wave: item.wave || 0, gold: item.gold || 0 });
     });
     list.sort((a, b) => b.wave - a.wave || b.gold - a.gold);
-    const rank = list.findIndex((item) => item.id === id) + 1;
+    const rank = isBanned ? 0 : list.findIndex((item) => item.id === id) + 1;
 
+    const effectiveRole = isBanned ? 'player' : role;
     return res.status(200).json({
       ok: true,
-      role,
-      beta: role === 'creator' || role === 'tester',
+      role: effectiveRole,
+      beta: ['creator', 'tester', 'admin'].includes(effectiveRole),
+      banned: isBanned,
       hidden: !!data.hidden,
       best: { wave: bestData.wave || 0, gold: bestData.gold || 0 },
       rank,
       total: list.length,
-      nick: nickFor(auth.user),
+      nick,
     });
   } catch (error) {
     console.error('me error:', error);

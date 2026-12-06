@@ -58,7 +58,13 @@ module.exports = async (req, res) => {
       wave > (previous.wave || 0) ||
       (wave === (previous.wave || 0) && gold > (previous.gold || 0));
 
-    if (!isBetter) return res.status(200).json({ ok: true, saved: false });
+    if (!isBetter) {
+      return res.status(200).json({
+        ok: true,
+        saved: false,
+        best: { wave: previous.wave || 0, gold: previous.gold || 0 },
+      });
+    }
 
     await ref.set({
       nick: nickFor(auth.user),
@@ -67,7 +73,7 @@ module.exports = async (req, res) => {
       savedAt: new Date().toISOString(),
     });
 
-    return res.status(200).json({ ok: true, saved: true });
+    return res.status(200).json({ ok: true, saved: true, best: { wave, gold } });
   } catch (error) {
     console.error('save error:', error);
     return res.status(500).json({ ok: false, error: 'server' });
