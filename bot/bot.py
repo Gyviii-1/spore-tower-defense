@@ -82,8 +82,8 @@ SETTINGS_BUTTON = "⚙ Настройки"
 HELP_BUTTON = "❓ Помощь"
 UNITY_BUTTON = "🧪 Тест (Vercel)"
 GAME_URL = "https://170-168-76-97.sslip.io/unity/"
-UNITY_URL = "https://telegram-tower-defense-git-beta-gyviii.vercel.app/unity/"
-BETA_URL = "https://telegram-tower-defense-git-beta-gyviii.vercel.app/unity/"
+UNITY_URL = "https://telegram-tower-defense.vercel.app/unity/"
+BETA_URL = "https://telegram-tower-defense.vercel.app/unity/"
 MENU_KEYBOARD = {
     "keyboard": [
         [{"text": TOP_BUTTON}, {"text": ME_BUTTON}],
